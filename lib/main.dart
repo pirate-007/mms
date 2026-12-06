@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'database/ledger_database.dart';
 import 'pages/account_management_page.dart';
 import 'pages/home_page.dart';
 
@@ -13,7 +14,9 @@ void main() {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.openLedger = LedgerDatabase.open});
+
+  final Future<LedgerDatabase> Function() openLedger;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -113,6 +116,7 @@ class _MyAppState extends State<MyApp> {
             future: _storedReminderDeadline,
             builder: (context, reminder) => HomePage(
               profilePhoto: profile.photo,
+              openLedger: widget.openLedger,
               showProfileReminder:
                   state.skipped &&
                   (_reminderDeadline ?? reminder.data ?? 0) <=
