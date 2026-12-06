@@ -11,15 +11,18 @@
 
 ## Project Structure
 
-`mms` is a Flutter application. The entry point and current Material UI live in `lib/main.dart`. Put shared Dart code under `lib/` and Flutter tests under `test/`. The `android/`, `ios/`, `linux/`, `macos/`, `web/`, and `windows/` directories contain platform runners and configuration. Platform icons live alongside their runners, for example in `web/icons/` and `ios/Runner/Assets.xcassets/`. Declare any shared Flutter assets in `pubspec.yaml`.
+`mms` is a Flutter application. The entry point is `lib/main.dart` and screens live in `lib/pages/`. Put shared Dart code under `lib/` and Flutter tests under `test/`. The `android/` and `ios/` directories contain the supported platform runners and their configuration. Declare any shared Flutter assets in `pubspec.yaml`.
+
+## Supported Platforms
+
+Android and iOS are the only MVP targets. Focus feature development, platform configuration, and device verification on those two platforms. Defer web and desktop support and verification until the project scope changes.
 
 ## Build, Test, and Development Commands
 
 Run these commands from the repository root with a Flutter SDK that includes Dart compatible with the `^3.13.5` constraint in `pubspec.yaml`.
 
 - `flutter pub get` resolves the project's dependencies.
-- `flutter devices` lists available targets. `flutter run -d <device-id>` starts the app on the selected target.
-- `flutter build web` creates a release build in `build/web/`.
+- `flutter devices` lists available devices. `flutter run -d <device-id>` starts the app on the selected Android or iOS device.
 - `dart format lib test` formats Dart source and tests.
 - `flutter analyze` checks Dart code against `analysis_options.yaml`, which includes `flutter_lints`.
 - `flutter test` runs the Flutter test suite. Use `flutter test test/widget_test.dart` to run the existing smoke test alone.
