@@ -27,39 +27,6 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
     super.dispose();
   }
 
-  Future<void> _choosePhotoSource() async {
-    final supportsCamera =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS);
-    if (!supportsCamera) {
-      await _pickPhoto(ImageSource.gallery);
-      return;
-    }
-
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (mounted && source != null) await _pickPhoto(source);
-  }
-
   Future<void> _pickPhoto(ImageSource source) async {
     setState(() => _busy = true);
     try {
@@ -121,9 +88,20 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
   Widget build(BuildContext context) {
     final isSetup = widget.profile == null;
     final photo = _photo;
+    final supportsCamera =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     return Scaffold(
       appBar: AppBar(
-        title: Text(isSetup ? 'Set up your profile' : 'Account settings'),
+        title: const Text('Account Management'),
+        actions: [
+          if (isSetup)
+            TextButton(
+              onPressed: _busy ? null : () => _save(null),
+              child: const Text('Skip for now'),
+            ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -146,10 +124,28 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _choosePhotoSource,
-                    icon: const Icon(Icons.add_a_photo_outlined),
-                    label: Text(photo == null ? 'Add photo' : 'Change photo'),
+                  OverflowBar(
+                    alignment: MainAxisAlignment.center,
+                    overflowAlignment: OverflowBarAlignment.center,
+                    spacing: 12,
+                    overflowSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _pickPhoto(ImageSource.gallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Gallery'),
+                      ),
+                      if (supportsCamera)
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _pickPhoto(ImageSource.camera),
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text('Camera'),
+                        ),
+                    ],
                   ),
                   if (photo != null)
                     TextButton(
@@ -167,7 +163,9 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
                     maxLength: 60,
                     decoration: const InputDecoration(
                       labelText: 'Name (optional)',
-                      border: OutlineInputBorder(),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(16)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -177,11 +175,6 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
                         : () => _save((name: _name.text.trim(), photo: _photo)),
                     child: Text(isSetup ? 'Continue' : 'Save changes'),
                   ),
-                  if (isSetup)
-                    TextButton(
-                      onPressed: _busy ? null : () => _save(null),
-                      child: const Text('Skip for now'),
-                    ),
                 ],
               ),
             ),

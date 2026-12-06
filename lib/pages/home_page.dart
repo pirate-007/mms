@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 const _ink = Color(0xFF142F28);
@@ -39,8 +41,17 @@ String _money(int amount) {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.onAccountSettings});
+  const HomePage({
+    super.key,
+    this.profilePhoto,
+    this.showProfileReminder = false,
+    this.onSnoozeProfileReminder,
+    this.onAccountSettings,
+  });
 
+  final Uint8List? profilePhoto;
+  final bool showProfileReminder;
+  final Future<void> Function()? onSnoozeProfileReminder;
   final VoidCallback? onAccountSettings;
 
   @override
@@ -50,6 +61,24 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late final DateTime _currentMonth;
   late DateTime _month;
+  bool _snoozingReminder = false;
+
+  Future<void> _snoozeReminder() async {
+    setState(() => _snoozingReminder = true);
+    try {
+      await widget.onSnoozeProfileReminder?.call();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not postpone the reminder. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _snoozingReminder = false);
+    }
+  }
 
   @override
   void initState() {
@@ -87,6 +116,7 @@ class _HomePageState extends State<HomePage> {
     final categories = spending.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final text = Theme.of(context).textTheme;
+    final profilePhoto = widget.profilePhoto;
 
     return Scaffold(
       body: SafeArea(
@@ -112,16 +142,42 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       const Spacer(),
-                      const Chip(label: Text('Sample data')),
                       if (widget.onAccountSettings != null)
                         IconButton(
-                          tooltip: 'Account settings',
+                          tooltip: 'Open profile',
                           onPressed: widget.onAccountSettings,
-                          icon: const Icon(Icons.manage_accounts_outlined),
+                          icon: CircleAvatar(
+                            radius: 18,
+                            child: profilePhoto == null
+                                ? const Icon(Icons.person_outline, size: 20)
+                                : ClipOval(
+                                    child: Image.memory(
+                                      profilePhoto,
+                                      width: 36,
+                                      height: 36,
+                                      fit: BoxFit.cover,
+                                      excludeFromSemantics: true,
+                                      errorBuilder:
+                                          (context, error, stackTrace) =>
+                                              const Icon(
+                                                Icons.person_outline,
+                                                size: 20,
+                                              ),
+                                    ),
+                                  ),
+                          ),
                         ),
                     ],
                   ),
                   const SizedBox(height: 20),
+                  if (widget.showProfileReminder &&
+                      widget.onAccountSettings != null) ...[
+                    _ProfileReminder(
+                      onOpen: widget.onAccountSettings!,
+                      onLater: _snoozingReminder ? null : _snoozeReminder,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                   Text(
                     'Monthly overview',
                     style: text.headlineMedium?.copyWith(
@@ -266,6 +322,72 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ProfileReminder extends StatelessWidget {
+  const _ProfileReminder({required this.onOpen, required this.onLater});
+
+  final VoidCallback onOpen;
+  final VoidCallback? onLater;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE9F2E9),
+        border: Border.all(color: const Color(0xFFD0E2D4)),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const CircleAvatar(
+                backgroundColor: Color(0xFFD4E7D8),
+                foregroundColor: _green,
+                child: Icon(Icons.person_outline),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Your profile is incomplete',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: _ink,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Text('You can finish setting it up any time.'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: onLater,
+                child: const Text('Remind me later'),
+              ),
+              FilledButton(
+                onPressed: onOpen,
+                child: const Text('Complete profile'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

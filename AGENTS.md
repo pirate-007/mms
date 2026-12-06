@@ -17,6 +17,10 @@
 
 Android and iOS are the only MVP targets. Focus feature development, platform configuration, and device verification on those two platforms. Defer web and desktop support and verification until the project scope changes.
 
+## Returning After a Break
+
+When the user starts or resumes a conversation about this project after a break, open with a brief recap of what has been completed, what remains open, and the next step. Base the recap on the available conversation, repository history, working tree, and any saved handoff.
+
 ## Build, Test, and Development Commands
 
 Run these commands from the repository root with a Flutter SDK that includes Dart compatible with the `^3.13.5` constraint in `pubspec.yaml`.

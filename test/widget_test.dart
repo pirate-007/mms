@@ -10,10 +10,17 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip for now'));
+    expect(find.text('Account Management'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Skip for now'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Monthly overview'), findsOneWidget);
+    expect(find.text('Your profile is incomplete'), findsOneWidget);
     expect(find.text('₹25,850'), findsOneWidget);
     expect(find.text('Metro pass'), findsOneWidget);
 
@@ -27,6 +34,54 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Metro pass'), findsOneWidget);
+
+    await tester.tap(find.text('Complete profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Account Management'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Sam');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Monthly overview'), findsOneWidget);
+    expect(find.text('Your profile is incomplete'), findsNothing);
+  });
+
+  testWidgets('Snoozes the profile reminder across launches for 24 hours', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'accountProfile': '{"name":"","photo":null,"skipped":true}',
+    });
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Remind me later'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your profile is incomplete'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Your profile is incomplete'), findsNothing);
+    expect(find.byTooltip('Open profile'), findsOneWidget);
+
+    final preferences = await SharedPreferences.getInstance();
+    final deadline = preferences.getInt('profileReminderSnoozedUntil')!;
+    expect(
+      DateTime.fromMillisecondsSinceEpoch(deadline).difference(DateTime.now()),
+      greaterThan(const Duration(hours: 23, minutes: 59)),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await preferences.setInt(
+      'profileReminderSnoozedUntil',
+      DateTime.now()
+          .subtract(const Duration(seconds: 1))
+          .millisecondsSinceEpoch,
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Your profile is incomplete'), findsOneWidget);
   });
 
   testWidgets('Saves a local name and opens it again from account settings', (
@@ -45,13 +100,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Monthly overview'), findsOneWidget);
-    await tester.tap(find.byTooltip('Account settings'));
+    final profileButton = find.byTooltip('Open profile');
+    expect(
+      find.descendant(
+        of: profileButton,
+        matching: find.byIcon(Icons.person_outline),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(profileButton);
     await tester.pumpAndSettle();
+    expect(find.text('Account Management'), findsOneWidget);
+    expect(find.text('Skip for now'), findsNothing);
     expect(find.text('Sam'), findsOneWidget);
-    expect(find.text('Add photo'), findsOneWidget);
-    await tester.tap(find.text('Add photo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Choose from gallery'), findsOneWidget);
-    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Gallery'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Camera'), findsOneWidget);
   });
 }
