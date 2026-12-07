@@ -109,7 +109,10 @@ class _MyAppState extends State<MyApp> {
           }
           final state = _savedProfile ?? snapshot.data;
           if (state == null) {
-            return AccountManagementPage(onSave: _saveProfile);
+            return AccountManagementPage(
+              onSave: _saveProfile,
+              openLedger: widget.openLedger,
+            );
           }
           final profile = state.profile;
           return FutureBuilder<int>(
@@ -125,8 +128,19 @@ class _MyAppState extends State<MyApp> {
               onSnoozeProfileReminder: _snoozeProfileReminder,
               onAccountSettings: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
+                  builder: (_) => AccountManagementPage(
+                    profile: profile,
+                    onSave: _saveProfile,
+                    openLedger: widget.openLedger,
+                  ),
+                ),
+              ),
+              onCompleteProfile: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
                   builder: (settingsContext) => AccountManagementPage(
                     profile: profile,
+                    startEditing: true,
+                    openLedger: widget.openLedger,
                     onSave: (value) async {
                       await _saveProfile(value);
                       if (settingsContext.mounted &&

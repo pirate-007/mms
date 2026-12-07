@@ -21,6 +21,7 @@ Android and iOS are the only MVP targets. Focus feature development, platform co
 
 When the user starts or resumes a conversation about this project after a break, open with a brief recap of what has been completed, what remains open, and the next step. Base the recap on the available conversation, repository history, working tree, and any saved handoff.
 
+
 ## Build, Test, and Development Commands
 
 Run these commands from the repository root with a Flutter SDK that includes Dart compatible with the `^3.13.5` constraint in `pubspec.yaml`.
@@ -36,6 +37,8 @@ Run these commands from the repository root with a Flutter SDK that includes Dar
 Use two-space indentation and let `dart format` handle layout. Use `snake_case.dart` for filenames, `UpperCamelCase` for types, and `lowerCamelCase` for functions and variables. Prefix private identifiers with `_` and use `const` constructors where applicable.
 
 ## Testing Guidelines
+
+Run automated checks on the development machine only. Host-side widget tests, unit tests, and static analysis are allowed. Do not run automated tests on an emulator, simulator, or physical device, including automated UI, integration, and restart checks. Keep verification focused to save time and tokens.
 
 Use `flutter_test` and name test files `*_test.dart`. Give tests behavior-focused descriptions. The existing widget smoke test verifies that tapping the counter button increments the displayed value. Update the relevant tests when behavior changes. `flutter test --coverage` generates local coverage data. The repository defines no minimum coverage threshold.
 

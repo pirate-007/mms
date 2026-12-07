@@ -6,10 +6,26 @@ import '../database/ledger_database.dart';
 import '../format_inr.dart';
 import '../widgets/home_setup_card.dart';
 import '../widgets/opening_balance_card.dart';
+import 'add_transaction_page.dart';
+import 'transaction_history_page.dart';
 
 const _ink = Color(0xFF142F28);
 const _green = Color(0xFF176653);
 const _muted = Color(0xFF53655E);
+const _cardText = Color(0xFFC6E2D7);
+const _overviewDecoration = BoxDecoration(
+  gradient: LinearGradient(colors: [Color(0xFF143B30), Color(0xFF205A48)]),
+  borderRadius: BorderRadius.all(Radius.circular(24)),
+);
+
+enum _ExpenseView { day, week, month, category }
+
+typedef _MonthlyOverview = ({
+  int income,
+  int expenses,
+  List<({TransactionType type, String category, int amount})> breakdown,
+  List<({DateTime day, int amount})> dailyExpenses,
+});
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -18,13 +34,15 @@ class HomePage extends StatefulWidget {
     this.showProfileReminder = false,
     this.onSnoozeProfileReminder,
     this.onAccountSettings,
+    this.onCompleteProfile,
     this.openLedger = LedgerDatabase.open,
   });
 
   final Uint8List? profilePhoto;
   final bool showProfileReminder;
   final Future<void> Function()? onSnoozeProfileReminder;
-  final VoidCallback? onAccountSettings;
+  final Future<void> Function()? onAccountSettings;
+  final Future<void> Function()? onCompleteProfile;
   final Future<LedgerDatabase> Function() openLedger;
 
   @override
@@ -34,8 +52,33 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late final DateTime _currentMonth;
   late DateTime _month;
-  late Future<({int income, int expenses})> _totals;
+  late Future<_MonthlyOverview> _totals;
+  _ExpenseView _expenseView = _ExpenseView.category;
   bool _snoozingReminder = false;
+  int _balanceRevision = 0;
+
+  Future<void> _addTransaction() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AddTransactionPage(openLedger: widget.openLedger),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    _refreshLedger();
+  }
+
+  void _refreshLedger() {
+    if (!mounted) return;
+    setState(() {
+      _balanceRevision++;
+      _totals = _loadTotals(_month);
+    });
+  }
+
+  Future<void> _openAccount(Future<void> Function() open) async {
+    await open();
+    _refreshLedger();
+  }
 
   Future<void> _snoozeReminder() async {
     setState(() => _snoozingReminder = true);
@@ -63,8 +106,18 @@ class _HomePageState extends State<HomePage> {
     _totals = _loadTotals(_month);
   }
 
-  Future<({int income, int expenses})> _loadTotals(DateTime month) async =>
-      (await widget.openLedger()).monthlyTotals(month);
+  Future<_MonthlyOverview> _loadTotals(DateTime month) async {
+    final ledger = await widget.openLedger();
+    final totals = await ledger.monthlyTotals(month);
+    final breakdown = await ledger.monthlyTotalsByCategory(month);
+    final dailyExpenses = await ledger.monthlyExpensesByDay(month);
+    return (
+      income: totals.income,
+      expenses: totals.expenses,
+      breakdown: breakdown,
+      dailyExpenses: dailyExpenses,
+    );
+  }
 
   void _changeMonth(int offset) {
     final month = DateTime(_month.year, _month.month + offset);
@@ -108,7 +161,8 @@ class _HomePageState extends State<HomePage> {
                       if (widget.onAccountSettings != null)
                         IconButton(
                           tooltip: 'Open profile',
-                          onPressed: widget.onAccountSettings,
+                          onPressed: () =>
+                              _openAccount(widget.onAccountSettings!),
                           icon: CircleAvatar(
                             radius: 18,
                             child: profilePhoto == null
@@ -136,12 +190,23 @@ class _HomePageState extends State<HomePage> {
                   if (widget.showProfileReminder &&
                       widget.onAccountSettings != null) ...[
                     _ProfileReminder(
-                      onOpen: widget.onAccountSettings!,
+                      onOpen: () => _openAccount(
+                        widget.onCompleteProfile ?? widget.onAccountSettings!,
+                      ),
                       onLater: _snoozingReminder ? null : _snoozeReminder,
                     ),
                     const SizedBox(height: 20),
                   ],
-                  OpeningBalanceCard(openLedger: widget.openLedger),
+                  OpeningBalanceCard(
+                    openLedger: widget.openLedger,
+                    balanceRevision: _balanceRevision,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _addTransaction,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add transaction'),
+                  ),
                   const SizedBox(height: 20),
                   Text(
                     'Monthly overview',
@@ -173,7 +238,7 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  FutureBuilder<({int income, int expenses})>(
+                  FutureBuilder<_MonthlyOverview>(
                     future: _totals,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {
@@ -189,9 +254,31 @@ class _HomePageState extends State<HomePage> {
                         );
                       }
                       final totals = snapshot.requireData;
-                      return _CashFlowCard(
+                      final cashFlow = _CashFlowCard(
                         income: totals.income,
                         expenses: totals.expenses,
+                        onOpenHistory: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => TransactionHistoryPage(
+                              openLedger: widget.openLedger,
+                              onChanged: _refreshLedger,
+                            ),
+                          ),
+                        ),
+                      );
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          cashFlow,
+                          const SizedBox(height: 16),
+                          _ExpenseBreakdown(
+                            month: _month,
+                            totals: totals,
+                            view: _expenseView,
+                            onChanged: (view) =>
+                                setState(() => _expenseView = view),
+                          ),
+                        ],
                       );
                     },
                   ),
@@ -202,6 +289,176 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+}
+
+class _ExpenseBreakdown extends StatelessWidget {
+  const _ExpenseBreakdown({
+    required this.month,
+    required this.totals,
+    required this.view,
+    required this.onChanged,
+  });
+
+  final DateTime month;
+  final _MonthlyOverview totals;
+  final _ExpenseView view;
+  final ValueChanged<_ExpenseView> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    final lastDay = DateTime(month.year, month.month + 1, 0).day;
+    final entries = switch (view) {
+      _ExpenseView.day => _days(dates, lastDay),
+      _ExpenseView.week => _weeks(dates),
+      _ExpenseView.month => [
+        if (totals.expenses > 0)
+          (label: dates.formatMonthYear(month), amount: totals.expenses),
+      ],
+      _ExpenseView.category => const <({String label, int amount})>[],
+    };
+    return Container(
+      decoration: _overviewDecoration,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            view == _ExpenseView.category ? 'Category breakdown' : 'Expenses',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (option, label) in const [
+                (_ExpenseView.day, 'Day'),
+                (_ExpenseView.week, 'Week'),
+                (_ExpenseView.month, 'Month'),
+                (_ExpenseView.category, 'Category'),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: view == option,
+                  onSelected: (_) => onChanged(option),
+                  showCheckmark: false,
+                  selectedColor: _cardText,
+                  backgroundColor: const Color(0xFF205A48),
+                  side: const BorderSide(color: Color(0xFF64897D)),
+                  labelStyle: TextStyle(
+                    color: view == option ? _ink : Colors.white,
+                  ),
+                ),
+            ],
+          ),
+          const Divider(color: Color(0xFF64897D)),
+          if (view == _ExpenseView.category) ...[
+            _categoryGroup(
+              TransactionType.income,
+              'Income',
+              'No income this month.',
+            ),
+            const Divider(color: Color(0xFF64897D), height: 24),
+            _categoryGroup(
+              TransactionType.expense,
+              'Expenses',
+              'No expenses this month.',
+            ),
+          ] else if (entries.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'No expenses this month.',
+                style: TextStyle(color: _cardText),
+              ),
+            ),
+          for (final entry in entries) _amountRow(entry.label, entry.amount),
+        ],
+      ),
+    );
+  }
+
+  Widget _categoryGroup(TransactionType type, String label, String empty) {
+    final entries = totals.breakdown.where((entry) => entry.type == type);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        if (entries.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(empty, style: const TextStyle(color: _cardText)),
+          ),
+        for (final entry in entries) _amountRow(entry.category, entry.amount),
+      ],
+    );
+  }
+
+  Widget _amountRow(String label, int amount) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: const TextStyle(color: _cardText)),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          formatInr(amount),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  List<({String label, int amount})> _days(
+    MaterialLocalizations dates,
+    int lastDay,
+  ) {
+    final amounts = {
+      for (final entry in totals.dailyExpenses) entry.day.day: entry.amount,
+    };
+    return [
+      for (var day = 1; day <= lastDay; day++)
+        (
+          label: dates.formatShortMonthDay(
+            DateTime(month.year, month.month, day),
+          ),
+          amount: amounts[day] ?? 0,
+        ),
+    ];
+  }
+
+  List<({String label, int amount})> _weeks(MaterialLocalizations dates) {
+    final amounts = <int, int>{};
+    final lastDay = DateTime(month.year, month.month + 1, 0).day;
+    for (final entry in totals.dailyExpenses) {
+      final monday = entry.day.day - entry.day.weekday + DateTime.monday;
+      amounts.update(
+        monday,
+        (sum) => sum + entry.amount,
+        ifAbsent: () => entry.amount,
+      );
+    }
+    return [
+      for (final entry in amounts.entries)
+        (
+          label:
+              '${dates.formatShortMonthDay(DateTime(month.year, month.month, entry.key.clamp(1, lastDay)))} – '
+              '${dates.formatShortMonthDay(DateTime(month.year, month.month, (entry.key + 6).clamp(1, lastDay)))}',
+          amount: entry.value,
+        ),
+    ];
   }
 }
 
@@ -233,56 +490,77 @@ class _ProfileReminder extends StatelessWidget {
 }
 
 class _CashFlowCard extends StatelessWidget {
-  const _CashFlowCard({required this.income, required this.expenses});
+  const _CashFlowCard({
+    required this.income,
+    required this.expenses,
+    required this.onOpenHistory,
+  });
 
   final int income;
   final int expenses;
+  final VoidCallback onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF143B30), Color(0xFF205A48)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Net cash flow',
-            style: TextStyle(color: Color(0xFFC6E2D7)),
-          ),
-          Text(
-            formatInr(income - expenses),
-            style: text.displaySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(24),
+      child: Ink(
+        decoration: _overviewDecoration,
+        child: InkWell(
+          onTap: onOpenHistory,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Net cash flow',
+                  style: TextStyle(color: Color(0xFFC6E2D7)),
+                ),
+                Text(
+                  formatInr(income - expenses),
+                  style: text.displaySmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Divider(color: Color(0xFF64897D)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 40,
+                  runSpacing: 12,
+                  children: [
+                    _CashFlowMetric(
+                      label: 'Income',
+                      amount: income,
+                      icon: Icons.south_west,
+                    ),
+                    _CashFlowMetric(
+                      label: 'Expenses',
+                      amount: expenses,
+                      icon: Icons.north_east,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Transaction history',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: Colors.white),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          const Divider(color: Color(0xFF64897D)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 40,
-            runSpacing: 12,
-            children: [
-              _CashFlowMetric(
-                label: 'Income',
-                amount: income,
-                icon: Icons.south_west,
-              ),
-              _CashFlowMetric(
-                label: 'Expenses',
-                amount: expenses,
-                icon: Icons.north_east,
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -5,9 +5,14 @@ import '../format_inr.dart';
 import 'home_setup_card.dart';
 
 class OpeningBalanceCard extends StatefulWidget {
-  const OpeningBalanceCard({super.key, required this.openLedger});
+  const OpeningBalanceCard({
+    super.key,
+    required this.openLedger,
+    this.balanceRevision = 0,
+  });
 
   final Future<LedgerDatabase> Function() openLedger;
+  final int balanceRevision;
 
   @override
   State<OpeningBalanceCard> createState() => _OpeningBalanceCardState();
@@ -16,8 +21,16 @@ class OpeningBalanceCard extends StatefulWidget {
 class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
   final _form = GlobalKey<FormState>();
   final _amountController = TextEditingController();
-  late Future<int?> _balance = _loadBalance();
+  late Future<({int current, bool hasOpening})> _balance = _loadBalance();
   bool _saving = false;
+
+  @override
+  void didUpdateWidget(covariant OpeningBalanceCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.balanceRevision != widget.balanceRevision) {
+      _balance = _loadBalance();
+    }
+  }
 
   @override
   void dispose() {
@@ -25,10 +38,10 @@ class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
     super.dispose();
   }
 
-  Future<int?> _loadBalance() async {
+  Future<({int current, bool hasOpening})> _loadBalance() async {
     final ledger = await widget.openLedger();
-    if (await ledger.openingBalance() == null) return null;
-    return ledger.currentBalance();
+    final hasOpening = await ledger.openingBalance() != null;
+    return (current: await ledger.currentBalance(), hasOpening: hasOpening);
   }
 
   void _reload() {
@@ -38,27 +51,18 @@ class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
     });
   }
 
-  static int? _parseAmount(String input) {
-    final match = RegExp(r'^(-?)(\d+)(?:\.(\d{1,2}))?$')
-        .firstMatch(input.trim());
-    if (match == null) return null;
-    return int.tryParse(
-      '${match[1]}${match[2]}${(match[3] ?? '').padRight(2, '0')}',
-    );
-  }
-
   void _submit() {
     if (_saving || _form.currentState?.validate() != true) return;
     FocusScope.of(context).unfocus();
     _saving = true;
-    final balance = _saveBalance(_parseAmount(_amountController.text)!)
+    final balance = _saveBalance(parseInr(_amountController.text)!)
         .whenComplete(() => _saving = false);
     setState(() {
       _balance = balance;
     });
   }
 
-  Future<int?> _saveBalance(int amount) async {
+  Future<({int current, bool hasOpening})> _saveBalance(int amount) async {
     final ledger = await widget.openLedger();
     try {
       await ledger.setOpeningBalance(amount, DateTime.now());
@@ -71,16 +75,16 @@ class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
             ),
           );
         }
-        return null;
+        return (current: await ledger.currentBalance(), hasOpening: false);
       }
     }
-    return ledger.currentBalance();
+    return (current: await ledger.currentBalance(), hasOpening: true);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return FutureBuilder<int?>(
+    return FutureBuilder<({int current, bool hasOpening})>(
       future: _balance,
       builder: (context, snapshot) {
         Widget content;
@@ -94,19 +98,20 @@ class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
               child: const Text('Retry'),
             ),
           );
-        } else if (snapshot.data case final amount?) {
-          return HomeSetupCard(
+        } else {
+          final balance = snapshot.requireData;
+          final currentBalance = HomeSetupCard(
             icon: Icons.account_balance_wallet_outlined,
             title: 'Current balance',
             child: Text(
-              formatInr(amount),
+              formatInr(balance.current),
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
           );
-        } else {
-          return HomeSetupCard(
+          if (balance.hasOpening) return currentBalance;
+          final setup = HomeSetupCard(
             icon: Icons.account_balance_wallet_outlined,
             title: 'Set your opening balance',
             subtitle: 'Enter your current balance once to start tracking it.',
@@ -131,7 +136,7 @@ class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    validator: (value) => _parseAmount(value ?? '') == null
+                    validator: (value) => parseInr(value ?? '') == null
                         ? 'Enter a valid amount with up to 2 decimal places.'
                         : null,
                     onFieldSubmitted: (_) => _submit(),
@@ -147,6 +152,10 @@ class _OpeningBalanceCardState extends State<OpeningBalanceCard> {
                 ],
               ),
             ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [currentBalance, const SizedBox(height: 12), setup],
           );
         }
 
