@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../database/ledger_database.dart';
 import 'category_management_page.dart';
@@ -28,6 +29,11 @@ class AccountManagementPage extends StatefulWidget {
 }
 
 class _AccountManagementPageState extends State<AccountManagementPage> {
+  static final _privacyPolicyUrl = Uri.https(
+    'pirate-007.github.io',
+    '/mms/privacy.html',
+  );
+
   late final _name = TextEditingController(text: widget.profile?.name);
   late Uint8List? _photo = widget.profile?.photo;
   late AccountProfile? _savedProfile = widget.profile;
@@ -104,6 +110,20 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
       _photo = profile.photo;
       _editing = false;
     });
+  }
+
+  Future<void> _openPrivacyPolicy() async {
+    try {
+      if (await launchUrl(
+        _privacyPolicyUrl,
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } on Exception {
+      // A platform launch error uses the same message as a failed launch.
+    }
+    _showError('Could not open the Privacy Policy in your browser.');
   }
 
   void _showError(String message) {
@@ -238,6 +258,13 @@ class _AccountManagementPageState extends State<AccountManagementPage> {
                       child: Text(isSetup ? 'Continue' : 'Save changes'),
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  Center(
+                    child: TextButton(
+                      onPressed: _openPrivacyPolicy,
+                      child: const Text('Privacy Policy'),
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mms/database/ledger_database.dart';
 import 'package:mms/main.dart';
+import 'package:mms/pages/account_management_page.dart';
 import 'package:mms/pages/category_management_page.dart';
 import 'package:mms/pages/home_page.dart';
 import 'package:mms/pages/transaction_history_page.dart';
@@ -9,6 +11,56 @@ import 'package:mms/widgets/opening_balance_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'Opens the Privacy Policy externally and reports launch failure',
+    (tester) async {
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final launches = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        launches.add(call);
+        return launches.length == 1;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      const failure = 'Could not open the Privacy Policy in your browser.';
+      final link = find.text('Privacy Policy');
+      for (final profile in <AccountProfile?>[
+        null,
+        (name: 'Sam', photo: null),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(profile),
+            home: AccountManagementPage(
+              profile: profile,
+              onSave: (_) async {},
+              openLedger: () async => _TestLedger(),
+            ),
+          ),
+        );
+        await tester.ensureVisible(link);
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(failure),
+          profile == null ? findsNothing : findsOneWidget,
+        );
+      }
+
+      expect(launches, hasLength(2));
+      for (final launch in launches) {
+        expect(launch.method, 'launch');
+        expect(
+          launch.arguments['url'],
+          'https://pirate-007.github.io/mms/privacy.html',
+        );
+        expect(launch.arguments['useSafariVC'], isFalse);
+        expect(launch.arguments['useWebView'], isFalse);
+      }
+    },
+  );
+
   testWidgets('Opens history and combines month, type and category filters', (
     tester,
   ) async {
